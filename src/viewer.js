@@ -140,7 +140,7 @@ export class Viewer {
         this.statsAccumMs = 0;
         this.onStats({
           fps: Math.round(this.fpsEma),
-          splats: this.splatCount(),
+          splats: this.drawnSplatCount(),
           position: this.camera.position,
           speed: this.controls.fpsMovement.moveSpeed,
         });
@@ -149,7 +149,7 @@ export class Viewer {
   }
 
   #meshSplatCount(m) {
-    // LoD有効時はpackedSplatsが0になり、実数はlastSplatsに入る
+    // LoD有効時はpackedSplatsが0になり、データはlastSplats(=LoDツリー全体)に入る
     let count = 0;
     for (const source of [m.packedSplats, m.extSplats, m.splats, m.lastSplats]) {
       count = Math.max(count, source?.numSplats ?? 0);
@@ -157,8 +157,17 @@ export class Viewer {
     return count;
   }
 
+  /** 読み込んだスプラットデータの総数(LoDシーンではLoDツリー全体の数) */
   splatCount() {
     return this.layers.reduce((sum, l) => sum + this.#meshSplatCount(l.mesh), 0);
+  }
+
+  /**
+   * 実際に描画しているスプラット数(HUD用)。
+   * LoD で選ばれた分から視野外を除いた、直近のソート結果の数。
+   */
+  drawnSplatCount() {
+    return this.layers.length > 0 ? this.spark.activeSplats : 0;
   }
 
   /**
