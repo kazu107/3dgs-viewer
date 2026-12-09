@@ -2,6 +2,8 @@ import "./style.css";
 import { Viewer } from "./viewer.js";
 import { fetchScenes, resolveSceneUrl, preflightSceneUrl } from "./api.js";
 import { parseColmapImagesText } from "./colmap.js";
+import { convertPlyToSpz, inspectPlyFile } from "./spz-convert.js";
+import { isSplatPly } from "./ply-header.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -444,6 +446,13 @@ $("set-fov").addEventListener("input", (e) => {
   $("out-fov").textContent = `${v}°`;
 });
 
+// 軽量モード: スマホでは既定オン(ビューア側で判定済み)
+$("set-lite").checked = viewer.lite;
+$("set-lite").addEventListener("change", (e) => {
+  viewer.setLiteMode(e.target.checked);
+  toast(e.target.checked ? "軽量モードをオンにしました" : "軽量モードをオフにしました");
+});
+
 $("set-resolution").addEventListener("input", (e) => {
   const v = Number(e.target.value);
   viewer.setResolutionScale(v);
@@ -618,16 +627,40 @@ function pushLocalFile(file) {
         : isPly
           ? "点群"
           : `データ${upload.files.length + 1}`;
-  upload.files.push({
+  const item = {
     file,
     label,
     transform: { position: [0, 0, 0], headingDeg: 0, scale: 1 },
     visible: true,
-  });
+    // .ply の中身の種類(3DGS か点群か)。ヘッダ判定が終わるまで null
+    plyKind: isPly ? null : undefined,
+  };
+  upload.files.push(item);
+  if (isPly) {
+    inspectPlyFile(file).then((kind) => {
+      item.plyKind = kind;
+      renderUploadFiles();
+    });
+  }
   if (isFirst && !$("upload-name").value.trim()) {
     $("upload-name").value = stemOf(file.name);
   }
   return true;
+}
+
+// アップロード時に SPZ へ変換するファイルか(3DGS の .ply かつ変換オン)
+function willConvertToSpz(item) {
+  return $("upload-spz").checked && isSplatPly(item.plyKind);
+}
+
+// ファイル一覧に出す変換予定の表示(.ply 以外は null)
+function conversionBadge(item) {
+  if (item.plyKind === undefined) return null;
+  if (item.plyKind === null) return badge("PLY 判定中…");
+  if (willConvertToSpz(item)) return badge("→ SPZ に変換", true);
+  if (isSplatPly(item.plyKind)) return badge("PLY のまま");
+  if (item.plyKind === "pointcloud") return badge("点群(変換なし)");
+  return badge("変換不可(PLY のまま)");
 }
 
 // 複数ファイルをまとめて追加(ドラッグ&ドロップ・複数選択対応)。
@@ -846,6 +879,12 @@ function renderUploadFiles() {
   const list = $("upload-variants");
   list.innerHTML = "";
   const layersMode = upload.mode === "layers";
+  // SPZ 変換の設定は .ply があるときだけ出す
+  $("upload-spz-options").classList.toggle(
+    "hidden",
+    !upload.files.some((f) => f.plyKind !== undefined)
+  );
+  $("upload-sh").disabled = !$("upload-spz").checked;
   $("upload-add-variant").textContent = layersMode
     ? "+ 合成するファイルを追加"
     : "+ 点群など別の表示データを追加";
@@ -881,6 +920,8 @@ function renderUploadFiles() {
 
     const actions = document.createElement("div");
     actions.className = "variant-item-actions";
+    const convBadge = conversionBadge(v);
+    if (convBadge) actions.appendChild(convBadge);
     if (!layersMode && !(i === upload.previewIndex && state.current?.local)) {
       const previewBtn = document.createElement("button");
       previewBtn.className = "mini-btn";
@@ -914,6 +955,8 @@ function renderUploadFiles() {
 const reloadPreview = () => previewCurrent({ keepCamera: true });
 $("upload-lod").addEventListener("change", reloadPreview);
 $("upload-ext").addEventListener("change", reloadPreview);
+// SPZ 変換はアップロード時にだけ行うので、プレビューは変えず表示だけ更新
+$("upload-spz").addEventListener("change", () => renderUploadFiles());
 
 // サーバ側のscenes.json検証と同じ上限
 const MAX_VIEWPOINTS = 20;
@@ -1076,10 +1119,30 @@ $("upload-submit").addEventListener("click", async () => {
     // 全ファイルを順番にアップロード
     const total = upload.files.length;
     const keys = [];
+    const converted = []; // 完了表示用 "名前: 元サイズ → 変換後"
     for (let i = 0; i < total; i++) {
       const v = upload.files[i];
       const prefix = total > 1 ? `ファイル ${i + 1}/${total}: ` : "";
-      const { key } = await uploadFileWithProgress(v.file, (pct, loaded, totalBytes) => {
+
+      // 3DGS の .ply は SPZ に変換してから送る(失敗したら PLY のまま送る)
+      if (v.plyKind === null) v.plyKind = await inspectPlyFile(v.file);
+      let fileToSend = v.file;
+      if (willConvertToSpz(v)) {
+        statusEl.textContent = `${prefix}SPZ に変換中... (${formatBytes(v.file.size)}、大きいファイルは数十秒かかります)`;
+        try {
+          const result = await convertPlyToSpz(v.file, { maxSh: Number($("upload-sh").value) });
+          fileToSend = result.file;
+          converted.push(`${v.file.name}: ${formatBytes(v.file.size)} → ${formatBytes(fileToSend.size)}`);
+        } catch (err) {
+          console.error(err);
+          toast(`${v.file.name} は SPZ に変換できなかったため PLY のままアップロードします: ${err.message}`, {
+            error: true,
+            duration: 9000,
+          });
+        }
+      }
+
+      const { key } = await uploadFileWithProgress(fileToSend, (pct, loaded, totalBytes) => {
         $("upload-progress").style.width = `${(i * 100 + pct) / total}%`;
         statusEl.textContent = `${prefix}アップロード中... ${formatBytes(loaded)} / ${formatBytes(totalBytes)} (${pct.toFixed(0)}%)`;
       });
@@ -1140,7 +1203,8 @@ $("upload-submit").addEventListener("click", async () => {
       const body = await res.json().catch(() => ({}));
       throw new Error(body.error || `シーン情報の保存に失敗しました (${res.status})`);
     }
-    statusEl.textContent = "完了しました ✓";
+    statusEl.textContent =
+      converted.length > 0 ? `完了しました ✓ (SPZ 変換: ${converted.join(" / ")})` : "完了しました ✓";
     toast(`「${name}」をR2にアップロードしました`);
     await refreshScenes();
     const uploaded = state.scenes.find((s) => s.key === keys[0]);

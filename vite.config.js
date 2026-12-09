@@ -16,6 +16,11 @@ export default defineConfig({
       },
     },
   },
+  // PLY→SPZ 変換ワーカー(src/spz-convert.worker.js)は Spark を import するため
+  // モジュールワーカーとして出力する(既定の iife はコード分割に非対応)
+  worker: {
+    format: "es",
+  },
   resolve: {
     // Spark と AR.js が同一の three (r0.180) を共有するため single-instance にする。
     // 物理的な単一化は package.json の overrides:{three} で担保済み(node_modules上に

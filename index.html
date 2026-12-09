@@ -85,6 +85,11 @@
       </section>
       <section class="setting-group">
         <h3>描画品質</h3>
+        <label class="setting setting-row">
+          <span class="setting-label">軽量モード(スマホ向け)</span>
+          <input type="checkbox" id="set-lite" />
+        </label>
+        <p class="setting-note">視線の中心以外(画面の端・背後)の LoD 詳細と、描画解像度の上限を下げて軽くします。スマホ・タブレットでは自動でオンになります。</p>
         <label class="setting">
           <span class="setting-label">解像度スケール <output id="out-resolution">100%</output></span>
           <input type="range" id="set-resolution" min="0.4" max="2" step="0.05" value="1" />
@@ -161,6 +166,22 @@
           <span class="setting-label">高精度座標 (extSplats)</span>
           <input type="checkbox" id="upload-ext" />
         </label>
+        <div id="upload-spz-options" class="hidden">
+          <label class="setting setting-row">
+            <span class="setting-label">PLY を SPZ に圧縮してアップロード</span>
+            <input type="checkbox" id="upload-spz" checked />
+          </label>
+          <label class="setting setting-row">
+            <span class="setting-label">色の視点依存(球面調和)</span>
+            <select id="upload-sh" class="select-input">
+              <option value="3" selected>そのまま</option>
+              <option value="2">2次まで</option>
+              <option value="1">1次まで</option>
+              <option value="0">なし(最小)</option>
+            </select>
+          </label>
+          <p class="setting-note">3DGS の .ply だけをアップロード時に変換します(点群はそのまま)。容量が数分の1になり、読み込みが速くなります。球面調和を減らすとさらに小さくなりますが、見る角度による色の変化(反射など)が弱くなります。</p>
+        </div>
 
         <div class="upload-world">
           <div class="upload-pose-row">

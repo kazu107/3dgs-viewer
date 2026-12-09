@@ -4,6 +4,7 @@ import { THREEx } from "@ar-js-org/ar.js-threejs";
 import { SparkRenderer, SplatMesh } from "@sparkjsdev/spark";
 import { fetchScenes, resolveSceneUrl } from "./api.js";
 import { splatLocalBounds } from "./splat-bounds.js";
+import { LITE_DEFAULT, LITE_LOD_BUDGET, applyLiteFoveation, maxPixelRatio } from "./lite-mode.js";
 
 // three が Spark と AR.js で同一インスタンスか(dedupe成功か)の保険チェック
 console.log(`[AR] three r${THREE.REVISION}`);
@@ -153,7 +154,8 @@ async function startAR() {
 
 function setupThree() {
   renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, powerPreference: "high-performance" });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  // AR はカメラ映像の処理も走るため、スマホでは軽量モード(lite-mode.js)で描画する
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxPixelRatio(LITE_DEFAULT)));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.setClearColor(new THREE.Color(0x000000), 0); // 透過 → カメラ映像が透ける
   $("ar-root").appendChild(renderer.domElement);
@@ -164,6 +166,8 @@ function setupThree() {
 
   spark = new SparkRenderer({ renderer });
   threeScene.add(spark);
+  applyLiteFoveation(spark, LITE_DEFAULT);
+  if (LITE_DEFAULT) spark.lodSplatScale = LITE_LOD_BUDGET;
 
   markerRoot = new THREE.Group(); // AR.js がマーカー姿勢で駆動
   threeScene.add(markerRoot);

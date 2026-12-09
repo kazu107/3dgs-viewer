@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { SparkRenderer, SplatMesh, SparkControls } from "@sparkjsdev/spark";
 import { splatLocalBounds } from "./splat-bounds.js";
+import { LITE_DEFAULT, LITE_LOD_BUDGET, applyLiteFoveation, maxPixelRatio } from "./lite-mode.js";
 
 const QUALITY_MAX_STD_DEV = [2.0, 2.4, Math.sqrt(8)];
 
@@ -16,7 +17,9 @@ export class Viewer {
       antialias: false, // スプラットにMSAAは効果がなく性能だけ落ちる
       powerPreference: "high-performance",
     });
-    this.basePixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    this.lite = LITE_DEFAULT; // 軽量モード(スマホでは既定オン)
+    this.lodScaleUser = 1; // 設定の「LoD 詳細度」(軽量モードの係数を掛ける前)
+    this.basePixelRatio = Math.min(window.devicePixelRatio || 1, maxPixelRatio(this.lite));
     this.resolutionScale = 1;
     this.renderer.setPixelRatio(this.basePixelRatio);
     container.appendChild(this.renderer.domElement);
@@ -26,6 +29,8 @@ export class Viewer {
 
     this.spark = new SparkRenderer({ renderer: this.renderer });
     this.scene.add(this.spark);
+    applyLiteFoveation(this.spark, this.lite);
+    this.#applyLodScale();
 
     this.camera = new THREE.PerspectiveCamera(65, 1, 0.05, 4000);
     this.camera.position.set(0, 1.6, 5);
@@ -531,7 +536,21 @@ export class Viewer {
   }
 
   setLodScale(scale) {
-    this.spark.lodSplatScale = scale;
+    this.lodScaleUser = scale;
+    this.#applyLodScale();
+  }
+
+  #applyLodScale() {
+    this.spark.lodSplatScale = this.lodScaleUser * (this.lite ? LITE_LOD_BUDGET : 1);
+  }
+
+  /** 軽量モード(端・背後の LoD 詳細、LoD 予算、解像度の上限を下げる)の切替 */
+  setLiteMode(enabled) {
+    this.lite = enabled;
+    applyLiteFoveation(this.spark, enabled);
+    this.#applyLodScale();
+    this.basePixelRatio = Math.min(window.devicePixelRatio || 1, maxPixelRatio(enabled));
+    this.setResolutionScale(this.resolutionScale);
   }
 
   /** UIの入力にフォーカスがある間、キーボード移動を止める */

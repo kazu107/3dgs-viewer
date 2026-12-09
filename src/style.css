@@ -291,6 +291,25 @@ html, body {
   justify-content: space-between;
 }
 .setting-row .setting-label { margin-bottom: 0; }
+.setting-note {
+  margin: -4px 6px 8px;
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--text-dim);
+}
+.select-input {
+  flex-shrink: 0;
+  max-width: 55%;
+  padding: 5px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--border-strong);
+  background: rgba(15, 20, 32, 0.92);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12px;
+  outline: none;
+}
+.select-input:focus { border-color: rgba(103, 232, 249, 0.55); }
 
 input[type="range"] {
   width: 100%;
@@ -533,7 +552,8 @@ input[type="checkbox"]:checked::after {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.variant-item-actions { display: flex; gap: 6px; justify-content: flex-end; }
+.variant-item-actions { display: flex; gap: 6px; justify-content: flex-end; align-items: center; }
+.variant-item-actions .badge { margin-right: auto; text-transform: none; }
 .add-variant-btn { display: block; margin: 0 6px 12px; }
 
 /* 視点リスト */
