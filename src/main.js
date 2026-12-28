@@ -112,7 +112,7 @@ function friendlyLoadError(err) {
   if (/gzip|inflate|invalid.*header|incorrect header check|unexpected end/i.test(raw)) {
     return (
       "ファイルを復号できませんでした。\n" +
-      "有効な .spz(gzip圧縮)ではない可能性があります。よくある原因:\n" +
+      "有効な .spz ではない可能性があります。よくある原因:\n" +
       "・R2/サーバがファイル本体ではなくエラー応答(XML/JSON)を返している(CORS・キー・権限を確認)\n" +
       "・ファイルが壊れている、または転送中に切れた\n" +
       "・.spz でないファイルを .spz として読み込もうとしている\n" +

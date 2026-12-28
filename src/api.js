@@ -85,9 +85,12 @@ export async function preflightSceneUrl(url, keyOrName) {
   const isGzip = buf[0] === 0x1f && buf[1] === 0x8b;
   const isZip = buf[0] === 0x50 && buf[1] === 0x4b; // "PK"
   const isPly = head.startsWith("ply");
-  if (name.endsWith(".spz") && !isGzip) {
+  // SPZ は v1〜v3 がファイル全体を gzip 圧縮した形式、v4 以降は非圧縮のヘッダ
+  // ("NGSP" で始まる)の後に属性ごとの zstd ストリームが続く形式。どちらも Spark で読める
+  const isRawSpz = buf[0] === 0x4e && buf[1] === 0x47 && buf[2] === 0x53 && buf[3] === 0x50;
+  if (name.endsWith(".spz") && !isGzip && !isRawSpz) {
     throw new Error(
-      "有効な .spz(gzip圧縮)ファイルではありません。" +
+      "有効な .spz ファイルではありません。" +
         (isPly
           ? "中身は .ply のようです。拡張子を .ply にするか、正しいSPZに変換してください。"
           : "アップロード元のファイルが本当にSPZか確認してください。")
